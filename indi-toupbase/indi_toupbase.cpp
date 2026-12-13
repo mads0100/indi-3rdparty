@@ -1704,46 +1704,54 @@ bool ToupBase::activateCooler(bool enable)
     int val = 0;
     HRESULT rc = FP(get_Option(m_Handle, CP(OPTION_TEC), &val));
 
-    // Skip the write only when the camera confirms it is already in the requested state,
-    // and publish that state. A failed read must not suppress the request.
-    if (SUCCEEDED(rc) && (val != 0) == enable)
+    // Write unless the camera confirms it is already in the requested state.
+    // A failed read must not suppress the request.
+    const bool writeRequired = FAILED(rc) || (val != 0) != enable;
+    if (writeRequired)
     {
-        m_CoolerSP.reset();
-        m_CoolerSP[enable ? INDI_ENABLED : INDI_DISABLED].setState(ISS_ON);
-        m_CoolerSP.setState(enable ? IPS_BUSY : IPS_IDLE);
-        m_CoolerSP.apply();
-        return true;
+        HRESULT writeResult = FP(put_Option(m_Handle, CP(OPTION_TEC), enable ? 1 : 0));
+        if (FAILED(writeResult))
+            LOGF_ERROR("Failed to turn cooler %s. %s", enable ? "ON" : "OFF", errorCodes(writeResult).c_str());
+
+        // Read back what the camera did instead of assuming the write took effect.
+        rc = FP(get_Option(m_Handle, CP(OPTION_TEC), &val));
     }
 
-    rc = FP(put_Option(m_Handle, CP(OPTION_TEC), enable ? 1 : 0));
     m_CoolerSP.reset();
     if (FAILED(rc))
     {
         m_CoolerSP[enable ? INDI_DISABLED : INDI_ENABLED].setState(ISS_ON);
         m_CoolerSP.setState(IPS_ALERT);
-        LOGF_ERROR("Failed to turn cooler %s. %s", enable ? "ON" : "OFF", errorCodes(rc).c_str());
+        LOGF_ERROR("Failed to read cooler state. %s", errorCodes(rc).c_str());
         m_CoolerSP.apply();
         return false;
     }
-    else
+
+    // Publish the state the camera reports.
+    m_CoolerSP[(val != 0) ? INDI_ENABLED : INDI_DISABLED].setState(ISS_ON);
+    if ((val != 0) != enable)
     {
-        m_CoolerSP[enable ? INDI_ENABLED : INDI_DISABLED].setState(ISS_ON);
-        m_CoolerSP.setState(enable ? IPS_BUSY : IPS_IDLE);
+        m_CoolerSP.setState(IPS_ALERT);
+        LOGF_ERROR("Cooler is still %s after turning it %s.", (val != 0) ? "ON" : "OFF", enable ? "ON" : "OFF");
         m_CoolerSP.apply();
-
-        /* turn on TEC may force to turn on the fan */
-        if (enable && (m_Instance->model->flag & CP(FLAG_FAN)))
-        {
-            int fan = 0;
-            FP(get_Option(m_Handle, CP(OPTION_FAN), &fan));
-            m_FanSP.reset();
-            for (unsigned i = 0; i <= m_Instance->model->maxfanspeed; ++i)
-                m_FanSP[i].setState((fan == static_cast<int>(i)) ? ISS_ON : ISS_OFF);
-            m_FanSP.apply();
-        }
-
-        return true;
+        return false;
     }
+
+    m_CoolerSP.setState(enable ? IPS_BUSY : IPS_IDLE);
+    m_CoolerSP.apply();
+
+    /* turn on TEC may force to turn on the fan */
+    if (writeRequired && enable && (m_Instance->model->flag & CP(FLAG_FAN)))
+    {
+        int fan = 0;
+        FP(get_Option(m_Handle, CP(OPTION_FAN), &fan));
+        m_FanSP.reset();
+        for (unsigned i = 0; i <= m_Instance->model->maxfanspeed; ++i)
+            m_FanSP[i].setState((fan == static_cast<int>(i)) ? ISS_ON : ISS_OFF);
+        m_FanSP.apply();
+    }
+
+    return true;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

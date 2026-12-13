@@ -162,16 +162,56 @@ TEST_F(CoolerTest, OffReachesCameraWhenCachedSwitchAlreadyOff)
     EXPECT_EQ(published.on, "COOLER_OFF");
 }
 
-// A failed TEC read must not suppress an OFF request.
+// A failed TEC read must not suppress an OFF request. The write is read back.
 TEST_F(CoolerTest, OffIsWrittenWhenTecReadFails)
 {
     FakeToupcam::state().tec = 1;
-    FakeToupcam::state().failTecRead = true;
+    FakeToupcam::state().failTecReadNumber = 1;
 
-    request(false);
+    const auto published = request(false);
 
     EXPECT_EQ(tecWrites(0), 1);
     EXPECT_EQ(FakeToupcam::state().tec, 0);
+    EXPECT_EQ(FakeToupcam::state().tecReads, 2);
+    EXPECT_EQ(published.state, "Idle");
+    EXPECT_EQ(published.on, "COOLER_OFF");
+}
+
+// The camera refuses the write: the TEC keeps running and the driver says so.
+TEST_F(CoolerTest, RefusedOffIsReportedAsAlert)
+{
+    FakeToupcam::state().tec = 1;
+    FakeToupcam::state().failTecWrite = true;
+
+    const auto published = request(false);
+
+    EXPECT_EQ(published.state, "Alert");
+    EXPECT_EQ(published.on, "COOLER_ON");
+}
+
+// The SDK accepts the write but the TEC does not change: only a read-back can see it.
+TEST_F(CoolerTest, IgnoredOffIsReportedAsAlert)
+{
+    FakeToupcam::state().tec = 1;
+    FakeToupcam::state().ignoreTecWrite = true;
+
+    const auto published = request(false);
+
+    EXPECT_EQ(tecWrites(0), 1);
+    EXPECT_EQ(published.state, "Alert");
+    EXPECT_EQ(published.on, "COOLER_ON");
+}
+
+// The read-back after the write fails: the outcome is unknown, so it is not reported as done.
+TEST_F(CoolerTest, UnreadableOutcomeIsReportedAsAlert)
+{
+    FakeToupcam::state().tec = 1;
+    FakeToupcam::state().failTecReadNumber = 2;
+
+    const auto published = request(false);
+
+    EXPECT_EQ(tecWrites(0), 1);
+    EXPECT_EQ(published.state, "Alert");
 }
 
 // When the camera already reports the requested state nothing is written, and

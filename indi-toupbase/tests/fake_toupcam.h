@@ -28,7 +28,11 @@ namespace FakeToupcam
 struct State
 {
     int tec { 0 };                       // TOUPCAM_OPTION_TEC as the camera holds it
-    bool failTecRead { false };          // get_Option(TOUPCAM_OPTION_TEC) returns E_FAIL
+    bool failTecRead { false };          // every get_Option(TOUPCAM_OPTION_TEC) returns E_FAIL
+    int failTecReadNumber { 0 };         // only the Nth get_Option(TOUPCAM_OPTION_TEC) fails (1-based)
+    int tecReads { 0 };                  // number of get_Option(TOUPCAM_OPTION_TEC) calls
+    bool failTecWrite { false };         // put_Option(TOUPCAM_OPTION_TEC) returns E_FAIL
+    bool ignoreTecWrite { false };       // put_Option(TOUPCAM_OPTION_TEC) succeeds but the TEC does not change
     std::vector<std::pair<unsigned, int>> writes; // every put_Option(option, value)
 };
 

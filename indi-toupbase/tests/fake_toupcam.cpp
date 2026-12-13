@@ -46,7 +46,8 @@ TOUPCAM_API(HRESULT) Toupcam_get_Option(HToupcam /* h */, unsigned iOption, int*
     auto &s = FakeToupcam::state();
     if (iOption == TOUPCAM_OPTION_TEC)
     {
-        if (s.failTecRead)
+        ++s.tecReads;
+        if (s.failTecRead || s.tecReads == s.failTecReadNumber)
             return E_FAIL;
         *piValue = s.tec;
         return S_OK;
@@ -60,7 +61,12 @@ TOUPCAM_API(HRESULT) Toupcam_put_Option(HToupcam /* h */, unsigned iOption, int 
     auto &s = FakeToupcam::state();
     s.writes.emplace_back(iOption, iValue);
     if (iOption == TOUPCAM_OPTION_TEC)
-        s.tec = iValue;
+    {
+        if (s.failTecWrite)
+            return E_FAIL;
+        if (!s.ignoreTecWrite)
+            s.tec = iValue;
+    }
     return S_OK;
 }
 
