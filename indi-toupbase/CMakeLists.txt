@@ -14,7 +14,7 @@ set(
 )
 
 set(TOUPBASE_VERSION_MAJOR 2)
-set(TOUPBASE_VERSION_MINOR 6)
+set(TOUPBASE_VERSION_MINOR 7)
 
 if(PROJECT_IS_TOP_LEVEL)
   option(WITH_TOUPCAM "Install Toupcam Driver" On)
@@ -144,6 +144,31 @@ if(WITH_TOUPCAM)
     ${CMAKE_DL_LIBS}
     ${CMAKE_THREAD_LIBS_INIT}
   )
+
+  if(INDI_BUILD_UNITTESTS)
+    enable_testing()
+    find_package(GTest REQUIRED)
+    include_directories(${GTEST_INCLUDE_DIRS})
+
+    # The driver sources are linked against a fake SDK instead of libtoupcam.
+    add_executable(
+      test_toupbase_cooler
+      tests/test_toupbase_cooler.cpp
+      tests/fake_toupcam.cpp
+      ${indi_toupbase_SRCS}
+    )
+    target_compile_definitions(test_toupbase_cooler PRIVATE "-DBUILD_TOUPCAM")
+    target_link_libraries(
+      test_toupbase_cooler
+      ${INDI_LIBRARIES}
+      ${CFITSIO_LIBRARIES}
+      ${ZLIB_LIBRARY}
+      ${GTEST_BOTH_LIBRARIES}
+      ${CMAKE_DL_LIBS}
+      ${CMAKE_THREAD_LIBS_INIT}
+    )
+    add_test(NAME toupbase-cooler COMMAND test_toupbase_cooler)
+  endif()
 endif()
 
 ########### indi_altair_* ###########
